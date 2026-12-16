@@ -20,7 +20,7 @@ import java.util.List;
 public class PatchNotesManager implements Listener {
 
     // Cambia este número cada vez que saques una actualización para que vuelva a avisar al entrar
-    private static final String VERSION_ACTUAL = "1.4.0";
+    private static final String VERSION_ACTUAL = "1.4.1";
     private static final String URL_GITHUB = "https://github.com/ItsShpektr/PrimerPlugin/releases";
 
     private final PrimerPlugin plugin;
@@ -39,9 +39,9 @@ public class PatchNotesManager implements Listener {
         List<Component> paginas = List.of(
                 // Página 1: Portada y Ghast Demoníaco
                 Component.text("PERMADEATH SMP\n", NamedTextColor.DARK_RED, TextDecoration.BOLD)
-                        .append(Component.text("Parche v" + VERSION_ACTUAL + "\n\n", NamedTextColor.DARK_GRAY))
+                        .append(Component.text("Parche v" + VERSION_ACTUAL + " (Hotfix)\n\n", NamedTextColor.DARK_GRAY))
                         .append(Component.text("🔥 Ghast Demoníaco\n", NamedTextColor.RED, TextDecoration.BOLD))
-                        .append(Component.text("Desde el Día 15 tienen 30 corazones y lanzan ráfagas triples explosivas.", NamedTextColor.BLACK)),
+                        .append(Component.text("Desde el Día 15 tienen 30 corazones y lanzan ráfagas triples sin crashear el server.", NamedTextColor.BLACK)),
 
                 // Página 2: Inventario Anti-Lag
                 Component.text("🛡️ Slots Sellados\n\n", NamedTextColor.DARK_BLUE, TextDecoration.BOLD)

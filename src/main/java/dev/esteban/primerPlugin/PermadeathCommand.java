@@ -52,7 +52,7 @@ public class PermadeathCommand implements CommandExecutor {
                     sender.sendMessage("Este subcomando solo puede usarlo un jugador.");
                     return true;
                 }
-                player.getInventory().addItem(manager.getInventarioBloqueo().crearGemaDesbloqueo());
+                player.getInventory().addItem(manager.getInventarioBloqueo().crearGema());
                 player.sendMessage(Component.text("Has recibido una Gema Desbloqueadora.", NamedTextColor.LIGHT_PURPLE));
             }
             case "parche", "patchnotes" -> {

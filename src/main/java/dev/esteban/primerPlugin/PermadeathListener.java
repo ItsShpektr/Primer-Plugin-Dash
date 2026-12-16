@@ -42,6 +42,13 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Ghast;
+import org.bukkit.entity.LargeFireball;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.util.Vector;
 
 
 public class PermadeathListener implements Listener {
@@ -56,6 +63,9 @@ public class PermadeathListener implements Listener {
 
     public PermadeathListener(PermadeathManager manager) {
         this.manager = manager;
+        var plugin = org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(PermadeathListener.class);
+        this.keyGhastDemoniaco = new NamespacedKey(plugin, "ghast_demoniaco");
+        this.keyBolaDemoniaca = new NamespacedKey(plugin, "bola_demoniaca");
     }
 
     @EventHandler
@@ -217,7 +227,7 @@ public class PermadeathListener implements Listener {
     @EventHandler
     public void alSpawnearGhast(CreatureSpawnEvent event) {
         if (!manager.estaActivo()) return;
-        if (manager.getDiaActual() < manager.getDiaGhastDemoniaco()) return;
+        if (manager.getDia() < manager.getDiaGhastDemoniaco()) return;
         if (!(event.getEntity() instanceof Ghast ghast)) return;
 
         ghast.getPersistentDataContainer().set(keyGhastDemoniaco, PersistentDataType.BYTE, (byte) 1);
@@ -231,12 +241,14 @@ public class PermadeathListener implements Listener {
         }
     }
 
+    private boolean disparandoRafaga = false;
+
     @EventHandler
     public void alDispararGhastDemoniaco(ProjectileLaunchEvent event) {
+        if (disparandoRafaga) return;
         if (!manager.estaActivo()) return;
         if (!(event.getEntity() instanceof LargeFireball fireball)) return;
 
-        // Evita bucle infinito al lanzar las 2 bolas laterales
         if (fireball.getPersistentDataContainer().has(keyBolaDemoniaca, PersistentDataType.BYTE)) {
             return;
         }
@@ -246,17 +258,21 @@ public class PermadeathListener implements Listener {
             return;
         }
 
-        // Configurar bola central
-        configurarBolaDemoniaca(fireball, fireball.getVelocity().multiply(1.35));
+        Vector baseVel = fireball.getVelocity().multiply(1.35);
+        configurarBolaDemoniaca(fireball, baseVel);
 
-        // Ráfaga lateral (-12° y +12°)
-        Vector baseVel = fireball.getVelocity();
         double[] angulos = {Math.toRadians(-12), Math.toRadians(12)};
 
-        for (double angulo : angulos) {
-            Vector velLateral = baseVel.clone().rotateAroundY(angulo);
-            LargeFireball extra = ghast.launchProjectile(LargeFireball.class, velLateral);
-            configurarBolaDemoniaca(extra, velLateral);
+        disparandoRafaga = true;
+        try {
+            for (double angulo : angulos) {
+                Vector velLateral = baseVel.clone().rotateAroundY(angulo);
+                ghast.launchProjectile(LargeFireball.class, velLateral, extra ->
+                        configurarBolaDemoniaca(extra, velLateral)
+                );
+            }
+        } finally {
+            disparandoRafaga = false;
         }
     }
 
