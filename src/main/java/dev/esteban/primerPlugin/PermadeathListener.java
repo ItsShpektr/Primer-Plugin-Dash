@@ -14,9 +14,12 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.Bed;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
 import org.bukkit.entity.AbstractVillager;
 import org.bukkit.entity.Animals;
 import org.bukkit.entity.Cat;
+import org.bukkit.entity.Creeper;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Monster;
@@ -29,20 +32,25 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerBedEnterEvent;
-import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
-
+import java.util.concurrent.ThreadLocalRandom;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
+
 public class PermadeathListener implements Listener {
 
+    private static final int RADIO_CRATER = 24;
+    private static final double RADIO_MORTAL = 16.0;
+    private static final double RADIO_DANO_TOTAL = 26.0;
+    private final NamespacedKey keyGhastDemoniaco;
+    private final NamespacedKey keyBolaDemoniaca;
     private final PermadeathManager manager;
     private final Set<UUID> gatosConMecha = new HashSet<>();
 
@@ -78,12 +86,16 @@ public class PermadeathListener implements Listener {
     public void alAparecerMob(CreatureSpawnEvent event) {
         LivingEntity entity = event.getEntity();
 
-        // Prepara animales y aldeanos (excluyendo gatos) para atacar cuando llegue su día
         if (entity instanceof Mob mob && esPasivoConvertible(mob)) {
             prepararPasivo(mob);
         }
 
         if (!manager.isActivo()) return;
+
+        if (entity instanceof Creeper creeper && manager.getDia() >= manager.getDiaCreepersElectricos()) {
+            creeper.setPowered(true);
+        }
+
         if (!(entity instanceof Monster monster)) return;
 
         int dia = manager.getDia();
@@ -111,7 +123,7 @@ public class PermadeathListener implements Listener {
     }
 
     public boolean esPasivoConvertible(Mob mob) {
-        if (mob instanceof Cat) return false; // Los gatos mantienen su modo kamikaze
+        if (mob instanceof Cat) return false;
         return mob instanceof Animals || mob instanceof AbstractVillager;
     }
 
@@ -126,7 +138,6 @@ public class PermadeathListener implements Listener {
     }
 
     public void prepararPasivo(Mob mob) {
-        // Registra el atributo de daño si el mob pacífico no lo trae de fábrica
         if (mob.getAttribute(Attribute.ATTACK_DAMAGE) == null) {
             mob.registerAttribute(Attribute.ATTACK_DAMAGE);
         }
@@ -139,6 +150,18 @@ public class PermadeathListener implements Listener {
         var key = PasivoAgresivoGoal.crearKey(manager.getPlugin());
         if (!Bukkit.getMobGoals().hasGoal(mob, key)) {
             Bukkit.getMobGoals().addGoal(mob, 0, new PasivoAgresivoGoal(manager.getPlugin(), manager, mob));
+        }
+    }
+
+    public void electrificarCreepersExistentes() {
+        if (!manager.isActivo() || manager.getDia() < manager.getDiaCreepersElectricos()) return;
+
+        for (World world : Bukkit.getWorlds()) {
+            for (Creeper creeper : world.getEntitiesByClass(Creeper.class)) {
+                if (!creeper.isPowered()) {
+                    creeper.setPowered(true);
+                }
+            }
         }
     }
 
@@ -174,15 +197,7 @@ public class PermadeathListener implements Listener {
         event.getPlayer().setStatistic(Statistic.TIME_SINCE_REST, 0);
     }
 
-    // --- Gatos kamikaze ---
-
-    @EventHandler
-    public void alAcariciarGato(PlayerInteractEntityEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) return;
-        if (!(event.getRightClicked() instanceof Cat cat)) return;
-
-        activarMechaGato(cat, event.getPlayer());
-    }
+    // --- Gatos kamikaze (solo al recibir daño de un jugador) ---
 
     @EventHandler
     public void alPegarGato(EntityDamageByEntityEvent event) {
@@ -198,6 +213,58 @@ public class PermadeathListener implements Listener {
         if (atacante != null) {
             activarMechaGato(cat, atacante);
         }
+    }
+    @EventHandler
+    public void alSpawnearGhast(CreatureSpawnEvent event) {
+        if (!manager.estaActivo()) return;
+        if (manager.getDiaActual() < manager.getDiaGhastDemoniaco()) return;
+        if (!(event.getEntity() instanceof Ghast ghast)) return;
+
+        ghast.getPersistentDataContainer().set(keyGhastDemoniaco, PersistentDataType.BYTE, (byte) 1);
+        ghast.customName(Component.text("Ghast Demoníaco", NamedTextColor.DARK_RED, TextDecoration.BOLD));
+        ghast.setCustomNameVisible(false);
+
+        var maxHealth = ghast.getAttribute(Attribute.MAX_HEALTH);
+        if (maxHealth != null) {
+            maxHealth.setBaseValue(60.0); // 30 corazones
+            ghast.setHealth(60.0);
+        }
+    }
+
+    @EventHandler
+    public void alDispararGhastDemoniaco(ProjectileLaunchEvent event) {
+        if (!manager.estaActivo()) return;
+        if (!(event.getEntity() instanceof LargeFireball fireball)) return;
+
+        // Evita bucle infinito al lanzar las 2 bolas laterales
+        if (fireball.getPersistentDataContainer().has(keyBolaDemoniaca, PersistentDataType.BYTE)) {
+            return;
+        }
+
+        if (!(fireball.getShooter() instanceof Ghast ghast)) return;
+        if (!ghast.getPersistentDataContainer().has(keyGhastDemoniaco, PersistentDataType.BYTE)) {
+            return;
+        }
+
+        // Configurar bola central
+        configurarBolaDemoniaca(fireball, fireball.getVelocity().multiply(1.35));
+
+        // Ráfaga lateral (-12° y +12°)
+        Vector baseVel = fireball.getVelocity();
+        double[] angulos = {Math.toRadians(-12), Math.toRadians(12)};
+
+        for (double angulo : angulos) {
+            Vector velLateral = baseVel.clone().rotateAroundY(angulo);
+            LargeFireball extra = ghast.launchProjectile(LargeFireball.class, velLateral);
+            configurarBolaDemoniaca(extra, velLateral);
+        }
+    }
+
+    private void configurarBolaDemoniaca(LargeFireball fireball, Vector velocidad) {
+        fireball.getPersistentDataContainer().set(keyBolaDemoniaca, PersistentDataType.BYTE, (byte) 1);
+        fireball.setYield(4.0f); // Vanilla es 1.0f
+        fireball.setIsIncendiary(true);
+        fireball.setVelocity(velocidad);
     }
 
     private void activarMechaGato(Cat cat, Player objetivo) {
@@ -229,22 +296,72 @@ public class PermadeathListener implements Listener {
                 if (ticks >= 30) {
                     gatosConMecha.remove(cat.getUniqueId());
                     Location explosionLoc = cat.getLocation();
+                    World world = explosionLoc.getWorld();
                     cat.remove();
 
-                    explosionLoc.getWorld().createExplosion(explosionLoc, 16.0f, false, false);
+                    if (world != null) {
+                        world.createExplosion(explosionLoc, 30.0f, false, false);
 
-                    int radio = 16;
-                    int radioCuadrado = radio * radio;
-                    for (int x = -radio; x <= radio; x++) {
-                        for (int y = -radio; y <= radio; y++) {
-                            for (int z = -radio; z <= radio; z++) {
-                                if (x * x + y * y + z * z <= radioCuadrado) {
-                                    var block = explosionLoc.getWorld().getBlockAt(
+                        DamageSource fuenteExplosion = DamageSource.builder(DamageType.EXPLOSION)
+                                .withDamageLocation(explosionLoc)
+                                .build();
+
+                        for (LivingEntity entidad : world.getNearbyLivingEntities(explosionLoc, RADIO_DANO_TOTAL)) {
+                            if (entidad instanceof Player p && (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR)) {
+                                continue;
+                            }
+
+                            double distancia = entidad.getLocation().distance(explosionLoc);
+                            double dano = distancia <= RADIO_MORTAL
+                                    ? 1000.0
+                                    : Math.max(0.0, 80.0 * (1.0 - (distancia / (RADIO_DANO_TOTAL + 2.0))));
+                            entidad.damage(dano, fuenteExplosion);
+                        }
+
+                        // Ampliamos el límite del bucle para que los lóbulos estirados no choquen contra un cubo plano
+                        int maxR = (int) Math.ceil(RADIO_CRATER * 1.4);
+                        int maxRSq = maxR * maxR;
+                        double nucleoSeguro = RADIO_CRATER * 0.45;
+
+                        for (int x = -maxR; x <= maxR; x++) {
+                            for (int y = -maxR; y <= maxR; y++) {
+                                for (int z = -maxR; z <= maxR; z++) {
+                                    int distSq = x * x + y * y + z * z;
+                                    if (distSq > maxRSq) continue;
+
+                                    var block = world.getBlockAt(
                                             explosionLoc.getBlockX() + x,
                                             explosionLoc.getBlockY() + y,
                                             explosionLoc.getBlockZ() + z
                                     );
-                                    if (!block.getType().isAir() && block.getType().getBlastResistance() < 1200f) {
+                                    if (block.getType().isAir() || block.getType().getBlastResistance() >= 1200f) {
+                                        continue;
+                                    }
+
+                                    double dist = Math.sqrt(distSq);
+
+                                    // El centro cercano siempre se destruye por completo
+                                    if (dist <= nucleoSeguro) {
+                                        block.setType(Material.AIR, false);
+                                        continue;
+                                    }
+
+                                    // 1. Deformación asimétrica por ángulos (crea brazos/lóbulos irregulares)
+                                    double anguloXZ = Math.atan2(z, x);
+                                    double anguloY = Math.atan2(y, Math.hypot(x, z));
+                                    double deformacion = 1.0
+                                            + 0.38 * Math.sin(anguloXZ * 4.0 + anguloY * 2.0)
+                                            + 0.25 * Math.cos(anguloXZ * 7.0 - anguloY * 3.0);
+
+                                    // 2. Variación aleatoria en el borde (-2.5 a +2.5 bloques)
+                                    double ruido = ThreadLocalRandom.current().nextDouble(-2.5, 2.5);
+
+                                    // 3. Los bloques blandos (tierra/hojas) ceden más que la piedra
+                                    double penalizacionDureza = Math.min(block.getType().getBlastResistance() * 0.35, 6.0);
+
+                                    double radioEfectivo = (RADIO_CRATER * deformacion) + ruido - penalizacionDureza;
+
+                                    if (dist <= radioEfectivo) {
                                         block.setType(Material.AIR, false);
                                     }
                                 }

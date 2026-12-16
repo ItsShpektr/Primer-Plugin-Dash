@@ -16,6 +16,7 @@ public class PermadeathManager {
     private int dia;
     private int diaSinDormir;
     private int diaPasivosAgresivos;
+    private int diaCreepersElectricos;
     private boolean banAlMorir;
     private long ultimoDiaMundo = -1;
 
@@ -32,9 +33,15 @@ public class PermadeathManager {
     public InventarioBloqueo getInventarioBloqueo() {
         return inventarioBloqueo;
     }
+    public boolean estaActivo() {
+        return this.activo; // reemplaza 'activo' por el nombre de tu variable o método boolean
+    }
 
     public void setListener(PermadeathListener listener) {
         this.listener = listener;
+    }
+    public int getDiaGhastDemoniaco() {
+        return plugin.getConfig().getInt("dias.ghast-demoniaco", 15);
     }
 
     public void cargarConfig() {
@@ -42,6 +49,7 @@ public class PermadeathManager {
         plugin.getConfig().addDefault("permadeath.dia", 1);
         plugin.getConfig().addDefault("permadeath.dia-sin-dormir", 10);
         plugin.getConfig().addDefault("permadeath.dia-pasivos-agresivos", 15);
+        plugin.getConfig().addDefault("permadeath.dia-creepers-electricos", 10);
         plugin.getConfig().addDefault("permadeath.ban-al-morir", false);
         plugin.getConfig().options().copyDefaults(true);
         plugin.saveConfig();
@@ -50,6 +58,7 @@ public class PermadeathManager {
         this.dia = plugin.getConfig().getInt("permadeath.dia");
         this.diaSinDormir = plugin.getConfig().getInt("permadeath.dia-sin-dormir");
         this.diaPasivosAgresivos = plugin.getConfig().getInt("permadeath.dia-pasivos-agresivos");
+        this.diaCreepersElectricos = plugin.getConfig().getInt("permadeath.dia-creepers-electricos");
         this.banAlMorir = plugin.getConfig().getBoolean("permadeath.ban-al-morir");
     }
 
@@ -96,6 +105,7 @@ public class PermadeathManager {
         }
         if (activo && listener != null) {
             listener.prepararPasivosExistentes();
+            listener.electrificarCreepersExistentes();
         }
     }
 
@@ -108,8 +118,13 @@ public class PermadeathManager {
         plugin.getConfig().set("permadeath.dia", this.dia);
         plugin.saveConfig();
 
-        if (activo && listener != null && this.dia >= diaPasivosAgresivos) {
-            listener.prepararPasivosExistentes();
+        if (activo && listener != null) {
+            if (this.dia >= diaPasivosAgresivos) {
+                listener.prepararPasivosExistentes();
+            }
+            if (this.dia >= diaCreepersElectricos) {
+                listener.electrificarCreepersExistentes();
+            }
         }
     }
 
@@ -119,6 +134,10 @@ public class PermadeathManager {
 
     public int getDiaPasivosAgresivos() {
         return diaPasivosAgresivos;
+    }
+
+    public int getDiaCreepersElectricos() {
+        return diaCreepersElectricos;
     }
 
     public boolean isBanAlMorir() {

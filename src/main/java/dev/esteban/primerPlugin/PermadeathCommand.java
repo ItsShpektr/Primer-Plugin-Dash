@@ -7,18 +7,21 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+
 public class PermadeathCommand implements CommandExecutor {
 
     private final PermadeathManager manager;
+    private final PatchNotesManager patchNotesManager;
 
-    public PermadeathCommand(PermadeathManager manager) {
+    public PermadeathCommand(PermadeathManager manager, PatchNotesManager patchNotesManager) {
         this.manager = manager;
+        this.patchNotesManager = patchNotesManager;
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(Component.text("Uso: /permadeath <on|off|dia <número>|gema|info>", NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("Uso: /permadeath <on|off|dia <número>|gema|parche|info>", NamedTextColor.YELLOW));
             return true;
         }
 
@@ -52,15 +55,24 @@ public class PermadeathCommand implements CommandExecutor {
                 player.getInventory().addItem(manager.getInventarioBloqueo().crearGemaDesbloqueo());
                 player.sendMessage(Component.text("Has recibido una Gema Desbloqueadora.", NamedTextColor.LIGHT_PURPLE));
             }
+            case "parche", "patchnotes" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("Este subcomando solo puede usarlo un jugador.");
+                    return true;
+                }
+                patchNotesManager.abrirLibroParche(player);
+            }
             case "info" -> sender.sendMessage(Component.text(
                     "Estado: " + (manager.isActivo() ? "ACTIVO" : "INACTIVO")
                             + " | Día actual: " + manager.getDia()
                             + " | Ban al morir: " + manager.isBanAlMorir(),
                     NamedTextColor.AQUA
             ));
-            default -> sender.sendMessage(Component.text("Subcomando desconocido. Usa: on, off, dia, gema, info", NamedTextColor.RED));
+            default -> sender.sendMessage(Component.text("Subcomando desconocido. Usa: on, off, dia, gema, parche, info", NamedTextColor.RED));
         }
 
         return true;
+
     }
+
 }
