@@ -1,12 +1,9 @@
 name: PrimerPlugin
-version: '${version}'
-
+version: '1.0-SNAPSHOT'
 main: dev.esteban.primerPlugin.PrimerPlugin
-api-version: '1.21.1'
-load: POSTWORLD
-
+api-version: '26.3'
 
 commands:
-  dash:
-    description: Impulsa al jugador hacia adelante
-    usage: /dash [fuerza]
+  permadeath:
+    description: Controla el modo Permadeath y el contador de días
+    usage: /permadeath <on|off|dia|info>
